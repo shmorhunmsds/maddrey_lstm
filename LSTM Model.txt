@@ -1,0 +1,102 @@
+set.seed(123)
+#Set number of programs to generate sythetic data and define duration min
+#and max (unit = month)
+n_programs <-5
+min_duration <- 24
+max_duration <- 60
+min_monthly <- 25000
+max_monthly <- 250000
+min_noise <- 1000
+max_noise <- 10000
+
+programs <- list()
+durations <- sample(min_duration:max_duration, n_programs, replace = TRUE)
+total_percent_cost <- numeric(n_programs)
+
+for (i in 1:n_programs){
+  duration <- durations[i]
+  monthly_cost <- runif(duration, min = min_monthly, max = max_monthly) + 
+    runif(duration, min = min_noise, max = max_noise)
+  programs[[i]] <- monthly_cost
+  programs[[i]] <- c(programs[[i]], rep(0, max_duration - duration))
+}
+program_phasing <- list()
+for (i in 1:n_programs){
+  program_phasing[[i]] <- cumsum(programs[[i]])/max(cumsum(programs[[i]]))
+}
+
+average_percent_spent <- numeric(max_duration)
+for (i in 1:max_duration){
+  average_percent_spent[i] <- ave(sapply(program_phasing, "[[", i))
+}
+
+
+names(program_phasing)<- c("Prog A", "Prog B", "Prog C", "Prog D", "Prog E")
+phasing_container <- do.call(cbind, program_phasing)
+names(phasing_container) <-c("Prog A", "Prog B", "Prog C", "Prog D", "Prog E")
+
+df_program_phasing <- c(program_phasing[[1]],program_phasing[[2]],program_phasing[[3]],program_phasing[[4]],program_phasing[[5]])
+df_program_phasing <- cbind(rep(1:60, 5), df_program_phasing)
+df_program_phasing <- cbind(rep(c("A", "B", "C", "D", "E"), each = 60), df_program_phasing)
+df_program_phasing <- as.data.frame(df_program_phasing)
+names(df_program_phasing) <- c("Program", "Month", "Percent Spent")
+df_program_phasing$`Percent Spent` <- round(as.numeric(df_program_phasing$`Percent Spent`), 2)
+
+target_sequences <- function(df, n_steps = 10){
+  input_data <- as.matrix(df[,1:5]) 
+  target_data <- as.matrix(df[, 5])
+  
+  X_list = list()
+  y_list = list()
+  for (i in 1:(nrow(df) - n_steps)) {
+    X_seq <- input_data[i:(i + n_steps - 1), ]
+    y_val <- target_data[i + n_steps]  # predict E at t+n
+    
+    X_list[[i]] <- X_seq
+    y_list[[i]] <- y_val
+  }
+  X_array <- array(unlist(X_list), dim = c(length(X_list), n_steps, 5))  # 4 features: A–D
+  y_array <- array(unlist(y_list), dim = c(length(y_list), 1))
+  
+  list(X = X_array, y = y_array)
+}
+
+n_steps <- 10
+sequence_data <- target_sequences(phasing_container, n_steps)
+X <- sequence_data$X
+y <- sequence_data$y
+dim(y)
+
+n <- dim(X)[1]
+train_size <- floor(n * 0.8)
+
+X_train <- X[1:train_size,,]
+y_train <- y[1:train_size, , drop = FALSE]
+
+X_test <- X[(train_size + 1):n,,]
+y_test <- y[(train_size + 1):n, , drop = FALSE]
+
+
+library(keras)
+
+model <- keras_model_sequential() %>%
+  layer_lstm(units = 64, input_shape = c(n_steps, 4)) %>%
+  layer_dense(units = 32, activation = "relu") %>%
+  layer_dense(units = 1)  # predict Program E
+
+model %>% compile(
+  optimizer = "adam",
+  loss = "mean_squared_error",
+  metrics = c("mae")
+)
+
+model %>% fit(
+  X_train, y_train,
+  epochs = 30,
+  batch_size = 8,
+  validation_split = 0.2,
+  verbose = 1
+)
+
+
+%%   preds <- model %>% predict(X_test)

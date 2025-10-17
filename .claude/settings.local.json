@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(conda run:*)",
+      "Bash(source:*)",
+      "Bash(conda activate:*)",
+      "Bash(python:*)",
+      "Bash(conda env list:*)",
+      "Bash(/opt/anaconda3/bin/conda env:*)",
+      "Bash(/opt/anaconda3/envs/tfmetal/bin/python:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
